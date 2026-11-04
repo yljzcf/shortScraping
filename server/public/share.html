@@ -12,12 +12,20 @@
 </head>
 <body>
   <div class="app">
-    <!-- 头部：站点切换与显示语言（只读浏览，无刷新/翻译/设置按钮） -->
+    <!-- 头部：站点切换、搜索与显示语言（只读浏览，无刷新/翻译/设置按钮） -->
     <header class="header">
       <!-- 分组折叠标签条：内容由 shared/site-tabs.js 按 site-registry.js 的
            SITE_GROUPS 动态渲染（同一时间只展开一组），不要在这里手写按钮 -->
       <div class="category-tabs" id="categoryTabs" role="tablist" aria-label="站点分类"></div>
+      <!-- 搜索条（v1.8.14，与弹窗同一套交互）：点放大镜后顶替标签条（.header.is-searching），
+           回车 / 「搜索」出结果，Esc / × 取消；结果态下保留在头部显示当前词，可改词再搜 -->
+      <div class="search-bar" id="searchBar" role="search">
+        <input type="search" id="searchInput" class="search-input" placeholder="搜标题、简介、标签（中英文均可）" aria-label="搜索全部订阅" autocomplete="off" spellcheck="false" enterkeyhint="search">
+        <button type="button" id="btnSearchSubmit" class="search-submit">搜索</button>
+        <button type="button" id="btnSearchCancel" class="btn-icon search-cancel" title="取消（Esc）" aria-label="取消搜索" data-icon="x"></button>
+      </div>
       <div class="header-actions">
+        <button id="btnSearch" class="btn-icon" type="button" title="搜索全部订阅：标题、简介、标签，中英文均可" aria-label="搜索" data-icon="search"></button>
         <!-- 显示语言（v1.8.12）：文字与悬停提示由 share.js 按当前语言填（TimelineRender.LANG_LABELS） -->
         <button id="btnLang" class="btn-lang" type="button" aria-label="切换显示语言（中文 / 英文）">中</button>
         <span class="live-dot" id="liveDot" role="img" title="实时连接状态" aria-label="实时连接状态"></span>
@@ -26,12 +34,19 @@
 
     <!-- 内容区域 -->
     <main class="content">
+      <!-- 搜索结果条（v1.8.14）：只在结果态显示，「关闭搜索」回到站点时间线 -->
+      <div id="searchResultBar" class="search-result-bar hidden">
+        <span id="searchResultText" class="search-result-text"></span>
+        <button type="button" id="btnSearchClose" class="search-close">关闭搜索</button>
+      </div>
+
       <div class="timeline-container"></div>
 
       <div id="emptyState" class="empty-state hidden">
         <div class="empty-icon" data-icon="tv" aria-hidden="true"></div>
-        <h3>暂无监控数据</h3>
-        <p>该分类下还没有数据；请在主机的扩展中完成抓取后再来查看</p>
+        <!-- 默认文案以这里为准；搜索没结果时由 share.js 换掉，关闭搜索再换回 -->
+        <h3 id="emptyTitle">暂无监控数据</h3>
+        <p id="emptyDesc">该分类下还没有数据；请在主机的扩展中完成抓取后再来查看</p>
       </div>
     </main>
 
@@ -57,6 +72,8 @@
   <script src="/shared/translate-config.js"></script>
   <!-- 中文类型标签体系（v1.8.12）：卡片的中文标签用它，须排在 timeline-render 之前 -->
   <script src="/shared/genre-taxonomy.js"></script>
+  <!-- 搜索判据（v1.8.14，与弹窗同一份）：依赖 genre-taxonomy，须排在它之后 -->
+  <script src="/shared/drama-search.js"></script>
   <script src="/shared/timeline-render.js"></script>
   <script src="/public/share.js"></script>
 </body>

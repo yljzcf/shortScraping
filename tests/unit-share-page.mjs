@@ -12,6 +12,10 @@ import './bootstrap.cjs';
 //   P6 SSE 被拦（EventSource 从不出帧）时首次拉取照样发生。
 //   L  头部「中 / EN」（v1.8.12）：默认中文、点击切换并重渲染、选择记在 localStorage 的 shareLang、
 //      localStorage 不可用时照常从中文开始；share.html 先载 genre-taxonomy 再载 timeline-render，同步服务白名单放行它。
+//   S  头部放大镜搜索（v1.8.14，交互照弹窗）：跨站点出结果、source 记作 search、带标亮词；Esc / × 三态、输入法回车不提交、
+//      空词提交＝关闭；搜索态下 SSE 来新数据结果跟着重算；没结果换空状态文案；搜索词记在 localStorage 的 shareSearch、
+//      点关闭才清，localStorage 不可用照样能搜；share.html 载入顺序与白名单放行 /shared/drama-search.js。
+//      判据用真实的 drama-search.js + genre-taxonomy.js（载进同一个 vm），只有 TimelineRender 是桩。
 // 页面在 vm 里跑真实的 share.js；DOM 用 tests/dom-fixture.mjs 的元素树（share.js 的 querySelector /
 // getElementById 真走选择器），fetch、EventSource、TimelineRender、SiteTabs 为桩。
 // 用法：node tests/unit-share-page.mjs
@@ -23,6 +27,8 @@ import { el } from './dom-fixture.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHARE_JS = fs.readFileSync(path.join(ROOT, 'server/public/share.js'), 'utf8');
+const GENRE_TAXONOMY_JS = fs.readFileSync(path.join(ROOT, 'src/shared/genre-taxonomy.js'), 'utf8');
+const DRAMA_SEARCH_JS = fs.readFileSync(path.join(ROOT, 'src/shared/drama-search.js'), 'utf8');
 
 const results = [];
 const check = (name, pass, detail = '') => results.push({ name, pass, detail });
@@ -30,20 +36,33 @@ const check = (name, pass, detail = '') => results.push({ name, pass, detail });
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); };
 
 // share.html 的骨架（只留 share.js 用到的节点）。dom-fixture 的元素只读，share.js 还要写 textContent、
-// 切 classList、setAttribute：按需补在实例上
+// 切 classList、setAttribute、读写输入框 value、focus / blur：按需补在实例上
 function shareDocument() {
   const root = el('body', {}, [
     el('div', { class: 'app' }, [
       el('header', { class: 'header' }, [
         el('div', { class: 'category-tabs', id: 'categoryTabs' }),
+        el('div', { class: 'search-bar', id: 'searchBar' }, [
+          el('input', { class: 'search-input', id: 'searchInput' }),
+          el('button', { class: 'search-submit', id: 'btnSearchSubmit' }, [], '搜索'),
+          el('button', { class: 'btn-icon search-cancel', id: 'btnSearchCancel' })
+        ]),
         el('div', { class: 'header-actions' }, [
+          el('button', { class: 'btn-icon', id: 'btnSearch' }),
           el('button', { class: 'btn-lang', id: 'btnLang' }, [], '中'),
           el('span', { class: 'live-dot', id: 'liveDot' })
         ])
       ]),
       el('main', { class: 'content' }, [
+        el('div', { id: 'searchResultBar', class: 'search-result-bar hidden' }, [
+          el('span', { id: 'searchResultText', class: 'search-result-text' }),
+          el('button', { id: 'btnSearchClose', class: 'search-close' }, [], '关闭搜索')
+        ]),
         el('div', { class: 'timeline-container' }),
-        el('div', { id: 'emptyState', class: 'empty-state hidden' })
+        el('div', { id: 'emptyState', class: 'empty-state hidden' }, [
+          el('h3', { id: 'emptyTitle' }, [], '暂无监控数据'),
+          el('p', { id: 'emptyDesc' }, [], '该分类下还没有数据；请在主机的扩展中完成抓取后再来查看')
+        ])
       ]),
       el('footer', { class: 'footer' }, [
         el('span', { id: 'statusText' }, [], '连接中…'),
@@ -58,6 +77,12 @@ function shareDocument() {
     node.listeners = {};
     node.addEventListener = (type, fn) => { (node.listeners[type] ||= []).push(fn); };
     node.click = () => { for (const fn of node.listeners.click || []) fn({ type: 'click' }); };
+    // 派发键盘 / 失焦等事件：extra 里给 key、isComposing 等字段
+    node.fire = (type, extra = {}) => { for (const fn of node.listeners[type] || []) fn({ type, preventDefault() {}, ...extra }); };
+    node.focused = false;
+    node.focus = () => { node.focused = true; };
+    node.blur = () => { if (!node.focused) return; node.focused = false; node.fire('blur'); };
+    if (node.tagName === 'input') node.value = '';
     node.classList = {
       contains: name => String(node.attrs.class || '').split(/\s+/).includes(name),
       toggle(name, force) {
@@ -86,15 +111,19 @@ function memoryStorage(initial = {}) {
   return {
     data,
     getItem: key => (key in data ? data[key] : null),
-    setItem: (key, value) => { data[key] = String(value); }
+    setItem: (key, value) => { data[key] = String(value); },
+    removeItem: key => { delete data[key]; }
   };
 }
 
 /** 打开一页：跑 share.js、派发 DOMContentLoaded。返回可观测的桩与操纵手柄。 */
 function openPage({ eventSource = true, localStorage = memoryStorage() } = {}) {
-  const page = { fetches: [], sources: [], renders: [], jsonCalls: 0, cancels: 0, errors: [] };
+  const page = { fetches: [], sources: [], renders: [], scrolls: [], jsonCalls: 0, cancels: 0, errors: [] };
   const document = shareDocument();
   page.document = document;
+  // 共享页整页滚动：scrollTo 记下来供断言，scrollWindow 模拟用户翻页
+  const win = { open() {}, scrollY: 0, scrollTo(x, y) { page.scrolls.push(y); win.scrollY = y; } };
+  page.scrollWindow = y => { win.scrollY = y; };
 
   class FakeEventSource {
     constructor(url) {
@@ -111,7 +140,7 @@ function openPage({ eventSource = true, localStorage = memoryStorage() } = {}) {
 
   const context = vm.createContext({
     document,
-    window: { open() {} },
+    window: win,
     console: { log() {}, warn() {}, error: (...args) => page.errors.push(args.map(String).join(' ')) },
     fetch: (url, init) => new Promise((resolve, reject) => page.fetches.push({ url, init, resolve, reject })),
     EventSource: eventSource ? FakeEventSource : class { addEventListener() {} },
@@ -121,7 +150,10 @@ function openPage({ eventSource = true, localStorage = memoryStorage() } = {}) {
       dramaSource: drama => (drama.source === 'reelshort' ? 'reelshort' : 'imdb'),
       LANG_LABELS: { zh: { text: '中', title: '当前中文' }, en: { text: 'EN', title: '当前英文' } },
       normalizeLang: lang => (lang === 'en' ? 'en' : 'zh'),
-      renderTimeline: (container, visible, opts) => { page.renders.push({ count: visible.length, source: opts.source, lang: opts.lang }); return visible.length > 0; },
+      renderTimeline: (container, visible, opts) => {
+        page.renders.push({ count: visible.length, source: opts.source, lang: opts.lang, ids: visible.map(d => d.id), terms: opts.highlightTerms });
+        return visible.length > 0;
+      },
       formatRelativeTime: () => '刚刚'
     },
     SiteTabs: {
@@ -130,13 +162,16 @@ function openPage({ eventSource = true, localStorage = memoryStorage() } = {}) {
       render() {}
     }
   });
+  // 搜索判据用真的（share.html 同样先载 genre-taxonomy 再载 drama-search）
+  vm.runInContext(GENRE_TAXONOMY_JS, context, { filename: 'src/shared/genre-taxonomy.js' });
+  vm.runInContext(DRAMA_SEARCH_JS, context, { filename: 'src/shared/drama-search.js' });
   vm.runInContext(SHARE_JS, context, { filename: 'server/public/share.js' });
   document.fire('DOMContentLoaded');
 
   page.sse = () => page.sources[page.sources.length - 1];
-  // 兑现第 i 次 fetch：version / etag / 条数可控；ETag 为 null 时不带该头
-  page.respond = async (i, { version, etag = `W/"${'a'.repeat(16)}-${version}"`, rows = 1 }) => {
-    const dramas = Array.from({ length: rows }, (_, n) => ({ id: `id${n}`, itemId: `tt${n}`, source: 'imdb', status: 'new', scrapedAt: '' }));
+  // 兑现第 i 次 fetch：version / etag / 条数可控；ETag 为 null 时不带该头；给了 dramas 就用它代替生成的 rows 条
+  page.respond = async (i, { version, etag = `W/"${'a'.repeat(16)}-${version}"`, rows = 1, dramas: given = null }) => {
+    const dramas = given || Array.from({ length: rows }, (_, n) => ({ id: `id${n}`, itemId: `tt${n}`, source: 'imdb', status: 'new', scrapedAt: '' }));
     page.fetches[i].resolve({
       ok: true,
       status: 200,
@@ -347,6 +382,162 @@ function openPage({ eventSource = true, localStorage = memoryStorage() } = {}) {
       && at('src="/shared/genre-taxonomy.js"') > 0 && at('src="/shared/genre-taxonomy.js"') < at('src="/shared/timeline-render.js"'), '');
   check('L7 同步服务静态白名单放行 /shared/genre-taxonomy.js（漏了共享页的中文标签会退回英文）',
     /'\/shared\/genre-taxonomy\.js': \{ file: path\.join\(SHARED_DIR, 'genre-taxonomy\.js'\), type: 'text\/javascript; charset=utf-8' \}/
+      .test(fs.readFileSync(path.join(ROOT, 'server/sync-server.js'), 'utf8')), '');
+}
+
+// ---------- S 头部放大镜搜索（v1.8.14） ----------
+const SEARCH_DRAMAS = [
+  { id: 'a', source: 'imdb', title: 'The Revenge of Alpha', titleZh: '阿尔法的复仇', description: 'Love and revenge.', genres: ['Revenge'], status: 'trans', scrapedAt: '' },
+  { id: 'b', source: 'reelshort', title: 'Billionaire Bride', titleZh: '亿万新娘', description: 'A love contract.', genres: ['Billionaire'], status: 'trans', scrapedAt: '' },
+  { id: 'c', source: 'reelshort', title: 'Moonlight Pack', titleZh: '月光狼群', description: 'Wolves.', genres: [], status: 'new', scrapedAt: '' },
+  { id: 'd', source: 'imdb', title: 'Global Story', description: 'Around the world.', genres: [], status: 'new', scrapedAt: '' }
+];
+const isOn = (node, cls) => node.classList.contains(cls);
+const press = (input, key, extra = {}) => input.fire('keydown', { key, ...extra });
+{
+  const storage = memoryStorage();
+  const page = openPage({ localStorage: storage });
+  const $ = id => page.document.getElementById(id);
+  const header = page.document.querySelector('.header');
+  const input = $('searchInput');
+  await page.respond(0, { version: 1, dramas: SEARCH_DRAMAS });
+  check('S0 平时按站点显示：渲染 imdb 的 2 部，结果条隐藏、头部不在搜索态',
+    page.renders.at(-1).source === 'imdb' && page.renders.at(-1).ids.join() === 'a,d'
+      && isOn($('searchResultBar'), 'hidden') && !isOn(header, 'is-searching'), JSON.stringify(page.renders));
+
+  // 点放大镜：搜索条顶替标签条、输入框聚焦，还不重渲染
+  const rendersBefore = page.renders.length;
+  $('btnSearch').click();
+  check('S1a 点放大镜：头部进 is-searching、输入框聚焦，不重渲染',
+    isOn(header, 'is-searching') && input.focused && page.renders.length === rendersBefore, '');
+
+  // 输入法选字的回车不提交
+  input.value = 'Love';
+  press(input, 'Enter', { isComposing: true });
+  check('S1b 输入法选字中的回车（isComposing）不提交', page.renders.length === rendersBefore && !storage.data.shareSearch, '');
+
+  press(input, 'Enter');
+  const hit = page.renders.at(-1);
+  check('S1c 回车提交：跨站点出结果（imdb + reelshort），source 记作 search，带归一后的标亮词',
+    hit.source === 'search' && hit.ids.join() === 'a,b' && JSON.stringify(hit.terms) === '["love"]', JSON.stringify(hit));
+  check('S1d 结果条显示「搜索“Love” · 共 2 部」，输入框收起软键盘（失焦），搜索词记进 shareSearch，回到顶部',
+    !isOn($('searchResultBar'), 'hidden') && $('searchResultText').textContent === '搜索“Love” · 共 2 部'
+      && !input.focused && isOn(header, 'is-searching') && storage.data.shareSearch === 'Love' && page.scrolls.at(-1) === 0,
+    JSON.stringify({ text: $('searchResultText').textContent, stored: storage.data, scrolls: page.scrolls }));
+
+  // 搜索态下 SSE 来了新数据：结果按新数据重算
+  page.sse().emit({ version: 2 });
+  await settle();
+  await page.respond(1, { version: 2, dramas: [...SEARCH_DRAMAS, { id: 'e', source: 'reelshort', title: 'New Love', description: '', genres: [], status: 'new', scrapedAt: '' }] });
+  check('S3 搜索态下 SSE 通告新版本：重拉后结果按新数据重算（多出新卡），仍是搜索结果',
+    page.renders.at(-1).source === 'search' && page.renders.at(-1).ids.join() === 'a,b,e'
+      && $('searchResultText').textContent === '搜索“Love” · 共 3 部', JSON.stringify(page.renders.at(-1)));
+
+  // 改了一半按 Esc：退回当前词，结果不动；再按 Esc：关闭搜索
+  const beforeEsc = page.renders.length;
+  input.value = 'lov';
+  press(input, 'Escape');
+  check('S2a 结果态下改了一半按 Esc：输入框退回当前词，结果不动、仍在搜索态',
+    input.value === 'Love' && page.renders.length === beforeEsc && isOn(header, 'is-searching') && storage.data.shareSearch === 'Love', input.value);
+  press(input, 'Escape');
+  check('S2b 词没改再按 Esc：关闭搜索，回到站点时间线、结果条隐藏、shareSearch 删掉',
+    page.renders.at(-1).source === 'imdb' && page.renders.at(-1).terms === null && !isOn(header, 'is-searching')
+      && isOn($('searchResultBar'), 'hidden') && !('shareSearch' in storage.data) && input.value === '',
+    JSON.stringify({ last: page.renders.at(-1), stored: storage.data }));
+
+  // 还没搜过：点放大镜再按 ×，只收起输入框
+  const beforeCancel = page.renders.length;
+  $('btnSearch').click();
+  $('btnSearchCancel').click();
+  check('S2c 还没搜过点 ×：收起输入框、标签条回来，不重渲染', !isOn(header, 'is-searching') && page.renders.length === beforeCancel, '');
+
+  // 还没搜过、输入框空着就点到别处：当作取消
+  $('btnSearch').click();
+  input.blur();
+  check('S2d 还没搜过、空输入框失焦：当作取消', !isOn(header, 'is-searching') && page.renders.length === beforeCancel, '');
+
+  // 用「搜索」按钮提交；结果态下清空再提交＝关闭
+  $('btnSearch').click();
+  input.value = '总裁';
+  $('btnSearchSubmit').click();
+  check('S2e 点「搜索」按钮提交：中文同义词「总裁」经类型标签体系命中 Billionaire 那部',
+    page.renders.at(-1).source === 'search' && page.renders.at(-1).ids.join() === 'b', JSON.stringify(page.renders.at(-1)));
+  $('btnSearch').click();
+  input.value = '   ';
+  $('btnSearchSubmit').click();
+  check('S2f 结果态下清空再提交：关闭搜索', page.renders.at(-1).source === 'imdb' && !isOn(header, 'is-searching')
+    && !('shareSearch' in storage.data), JSON.stringify(page.renders.at(-1)));
+}
+{
+  // 关闭搜索回到进搜索前的位置
+  const page = openPage();
+  const $ = id => page.document.getElementById(id);
+  await page.respond(0, { version: 1, dramas: SEARCH_DRAMAS });
+  page.scrollWindow(420);
+  $('btnSearch').click();
+  $('searchInput').value = 'love';
+  $('btnSearchSubmit').click();
+  page.scrollWindow(900);                          // 在结果里往下翻
+  $('btnSearchClose').click();
+  check('S2g 新搜一个词回到顶部；点「关闭搜索」回到进搜索前的位置',
+    JSON.stringify(page.scrolls) === '[0,420]', JSON.stringify(page.scrolls));
+}
+{
+  // 没结果：空状态换文案；关闭后换回默认
+  const page = openPage();
+  const $ = id => page.document.getElementById(id);
+  await page.respond(0, { version: 1, dramas: SEARCH_DRAMAS });
+  $('btnSearch').click();
+  $('searchInput').value = 'love zzz';
+  press($('searchInput'), 'Enter');
+  check('S4a 没有结果：显示空状态，标题与说明换成搜索口径（列出全部词）',
+    !isOn($('emptyState'), 'hidden') && $('emptyTitle').textContent === '没有找到匹配的条目'
+      && $('emptyDesc').textContent === '订阅里没有同时包含「love」「zzz」的条目，换个词试试'
+      && $('searchResultText').textContent === '搜索“love zzz” · 共 0 部', $('emptyDesc').textContent);
+  $('btnSearchClose').click();
+  check('S4b 关闭搜索：空状态文案换回 share.html 的默认', $('emptyTitle').textContent === '暂无监控数据'
+    && $('emptyDesc').textContent.startsWith('该分类下还没有数据') && isOn($('emptyState'), 'hidden'), $('emptyTitle').textContent);
+}
+{
+  // 刷新页面：上次没关的搜索还在
+  const storage = memoryStorage({ shareSearch: ' love ' });
+  const page = openPage({ localStorage: storage });
+  const header = page.document.querySelector('.header');
+  const restoredBeforeData = isOn(header, 'is-searching') && page.document.getElementById('searchInput').value === 'love';
+  await page.respond(0, { version: 1, dramas: SEARCH_DRAMAS });
+  check('S5a 刷新页面：打开即是上次的搜索（头部搜索态、输入框带词），数据到了直接渲染结果',
+    restoredBeforeData && page.renders.length === 1 && page.renders[0].source === 'search' && page.renders[0].ids.join() === 'a,b',
+    JSON.stringify(page.renders));
+
+  const throwing = {
+    getItem() { throw new Error('SecurityError'); },
+    setItem() { throw new Error('SecurityError'); },
+    removeItem() { throw new Error('SecurityError'); }
+  };
+  const locked = openPage({ localStorage: throwing });
+  const $ = id => locked.document.getElementById(id);
+  await locked.respond(0, { version: 1, dramas: SEARCH_DRAMAS });
+  $('btnSearch').click();
+  $('searchInput').value = 'love';
+  $('btnSearchSubmit').click();
+  const searched = locked.renders.at(-1);
+  $('btnSearchClose').click();
+  check('S5b localStorage 读写删都抛错：照样能搜、能关，页面不报错',
+    searched.source === 'search' && searched.ids.join() === 'a,b' && locked.renders.at(-1).source === 'imdb' && locked.errors.length === 0,
+    JSON.stringify({ searched, errors: locked.errors }));
+}
+{
+  const html = fs.readFileSync(path.join(ROOT, 'server/public/share.html'), 'utf8');
+  const at = needle => html.indexOf(needle);
+  check('S6a share.html：搜索条在标签条后、头部按钮前；放大镜在「中 / EN」前；结果条在时间线容器前',
+    at('id="searchBar"') > at('id="categoryTabs"') && at('id="searchBar"') < at('class="header-actions"')
+      && at('id="btnSearch"') > at('class="header-actions"') && at('id="btnSearch"') < at('id="btnLang"')
+      && at('id="searchResultBar"') > 0 && at('id="searchResultBar"') < at('class="timeline-container"'), '');
+  check('S6b share.html 载入顺序：genre-taxonomy → drama-search → share.js',
+    at('src="/shared/genre-taxonomy.js"') > 0 && at('src="/shared/genre-taxonomy.js"') < at('src="/shared/drama-search.js"')
+      && at('src="/shared/drama-search.js"') < at('src="/public/share.js"'), '');
+  check('S6c 同步服务静态白名单放行 /shared/drama-search.js（漏了共享页一搜就报错）',
+    /'\/shared\/drama-search\.js': \{ file: path\.join\(SHARED_DIR, 'drama-search\.js'\), type: 'text\/javascript; charset=utf-8' \}/
       .test(fs.readFileSync(path.join(ROOT, 'server/sync-server.js'), 'utf8')), '');
 }
 

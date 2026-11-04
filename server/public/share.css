@@ -31,6 +31,7 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   padding: 10px 16px;
   background: color-mix(in srgb, var(--bg-secondary) 84%, transparent);
   border-bottom: 1px solid var(--border-soft);
@@ -42,6 +43,11 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* 搜索框（v1.8.14，样式主体在共用的 timeline-cards.css）：字号小于 16px 时 iOS Safari 一聚焦就把整页放大 */
+.search-input {
+  font-size: 16px;
 }
 
 /* 实时连接指示灯（SSE 状态） */
@@ -158,7 +164,10 @@ body {
 
 /* —— 可访问性（v1.5.1）：键盘焦点环，仅 :focus-visible 出现 —— */
 .category-tab:focus-visible,
-.tab-group-chip:focus-visible {
+.tab-group-chip:focus-visible,
+.btn-icon:focus-visible,
+.search-submit:focus-visible,
+.search-close:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }

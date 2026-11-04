@@ -5,6 +5,8 @@
  * 页面回到前台时补拉一次，兜底断线期间漏掉的更新。渲染复用共享模块
  * TimelineRender（readOnly 模式，无任何操作按钮；封面点击在新标签页打开原站）。
  * 头部「中 / EN」切换卡片显示语言（v1.8.12），与弹窗同一套规则，选择记在本浏览器。
+ * 头部放大镜搜索（v1.8.14）：判据与弹窗同一份（shared/drama-search.js），交互照弹窗；范围是共享页拿到的
+ * 全部条目（/api/timeline 只给订阅内的，所以没有「已退订」），搜索词记在本浏览器、点「关闭搜索」才清。
  *
  * 三个入口（打开页面、SSE 版本通告、回到前台）都经 requestTimeline 拉取（v1.6.21）：
  * 同一时间只有一个拉取在途；在途期间 SSE 通告的新版本只记一笔，拉完若已渲染的还不是那个版本
@@ -20,6 +22,9 @@
     activeSource: null,
     // 卡片显示语言（v1.8.12）：'zh' | 'en'，头部「中 / EN」切换，记在本浏览器的 localStorage
     lang: 'zh',
+    // 搜索（v1.8.14）：query 为生效中的词（空＝不在搜索态，记在 localStorage 的 shareSearch，用户点关闭才清）；
+    // editing＝头部输入框展开但还没提交
+    search: { editing: false, query: '' },
     version: -1,
     etag: null // 上次渲染所用响应的 ETag（服务端 W/"<内容指纹>-<版本>"）
   };
@@ -38,12 +43,32 @@
     elements.statsLastUpdate = document.getElementById('statsLastUpdate');
     elements.liveDot = document.getElementById('liveDot');
     elements.langButton = document.getElementById('btnLang');
+    elements.header = document.querySelector('.header');
+    elements.searchButton = document.getElementById('btnSearch');
+    elements.search = {
+      input: document.getElementById('searchInput'),
+      submit: document.getElementById('btnSearchSubmit'),
+      cancel: document.getElementById('btnSearchCancel'),
+      resultBar: document.getElementById('searchResultBar'),
+      resultText: document.getElementById('searchResultText'),
+      close: document.getElementById('btnSearchClose')
+    };
+    // 空状态的默认文案以 share.html 为准，搜索没结果时换掉、关闭搜索再换回
+    const emptyTitle = document.getElementById('emptyTitle');
+    const emptyDesc = document.getElementById('emptyDesc');
+    elements.emptyText = {
+      title: emptyTitle,
+      desc: emptyDesc,
+      defaults: { title: emptyTitle.textContent, desc: emptyDesc.textContent }
+    };
     // 标签条内容由 SiteTabs 动态渲染（分组折叠），这里只缓存容器
     elements.categoryTabs = document.getElementById('categoryTabs');
 
     state.lang = readLang();
     syncLangButton();
     elements.langButton.addEventListener('click', toggleLang);
+    restoreSearch();
+    bindSearchEvents();
 
     // 回到前台：断线期间可能漏了 SSE 通告，版本未知，空闲就拉一次（多半是 304）；在途则复用那次拉取
     document.addEventListener('visibilitychange', () => {
@@ -161,16 +186,167 @@
       onExpandGroup: (group, representative) => setActiveSource(representative)
     });
 
-    const visible = state.dramas.filter(d => TimelineRender.dramaSource(d) === state.activeSource);
+    // 搜索结果跨站混排：source 记作 'search'，不套任何站点专属版式（Steam 双列等）
+    const searching = isSearchActive();
+    const visible = searching
+      ? DramaSearch.searchDramas(state.dramas, state.search.query)
+      : state.dramas.filter(d => TimelineRender.dramaSource(d) === state.activeSource);
     const hasData = TimelineRender.renderTimeline(elements.container, visible, {
-      source: state.activeSource,
+      source: searching ? 'search' : state.activeSource,
       readOnly: true,
       lang: state.lang,
+      // 命中词标亮：标签经同义词、跨语言命中的整枚标亮，命中另一种语言时卡片改双语，都由 timeline-render 按词判断
+      highlightTerms: searching ? DramaSearch.parseQuery(state.search.query) : null,
       assetsBase: '/assets/icons',
       onOpenUrl: (url) => window.open(url, '_blank', 'noopener')
     });
+    renderSearchChrome(visible.length);
     elements.empty.classList.toggle('hidden', hasData);
     updateStats(visible);
+  }
+
+  // —— 搜索（v1.8.14）：头部放大镜 → 输入框顶替标签条 → 提交后内容区换成全部订阅的搜索结果。
+  // 交互照弹窗（src/popup/popup.js 的搜索段），匹配判据在 shared/drama-search.js ——
+  const SEARCH_STORAGE_KEY = 'shareSearch';
+  // 进搜索前看到的位置：关闭搜索时回到那里（共享页是整页滚动）
+  let scrollBeforeSearch = 0;
+
+  function isSearchActive() {
+    return Boolean(state.search.query);
+  }
+
+  function bindSearchEvents() {
+    const { input, submit, cancel, close } = elements.search;
+    elements.searchButton.addEventListener('click', openSearchEditor);
+    submit.addEventListener('click', submitSearch);
+    cancel.addEventListener('click', cancelSearch);
+    close.addEventListener('click', closeSearch);
+    input.addEventListener('keydown', (e) => {
+      // 中文输入法选字时的回车属于输入法，不是提交
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitSearch();
+      } else if (e.key === 'Escape') {
+        // type=search 的 Esc 默认清空输入框，这里接管成「取消」
+        e.preventDefault();
+        cancelSearch();
+      }
+    });
+    // 还没搜过、输入框是空的就点到别处：当作取消，标签条回来
+    input.addEventListener('blur', () => {
+      if (state.search.editing && !isSearchActive() && !input.value.trim()) cancelSearch();
+    });
+  }
+
+  /** 头部形态：编辑中或结果态时搜索条顶替标签条（CSS 按 .header.is-searching 切换）。 */
+  function syncSearchHeader() {
+    elements.header.classList.toggle('is-searching', state.search.editing || isSearchActive());
+  }
+
+  function openSearchEditor() {
+    state.search.editing = true;
+    elements.search.input.value = state.search.query;
+    syncSearchHeader();
+    elements.search.input.focus();
+  }
+
+  function submitSearch() {
+    const { input } = elements.search;
+    const query = String(input.value || '').trim();
+    if (!query) {
+      // 清空了再按搜索＝不搜了
+      if (isSearchActive()) closeSearch();
+      else cancelSearch();
+      return;
+    }
+    state.search.editing = false;
+    const changed = query !== state.search.query;
+    if (changed) {
+      if (!isSearchActive()) scrollBeforeSearch = window.scrollY;
+      state.search.query = query;
+      persistSearch(query);
+    }
+    input.value = query;
+    // 手机上收起软键盘，结果不被挡住
+    input.blur();
+    syncSearchHeader();
+    render();
+    if (changed) window.scrollTo(0, 0); // 换了词从头看
+  }
+
+  /**
+   * 取消（× / Esc）：
+   * - 还没搜过：收起输入框，标签条回来；
+   * - 结果态下改了一半的词：先退回当前词，结果不动（再按一次才关闭搜索）；
+   * - 结果态、词没改：关闭搜索。
+   */
+  function cancelSearch() {
+    const { input } = elements.search;
+    if (isSearchActive()) {
+      if (String(input.value || '').trim() !== state.search.query) {
+        input.value = state.search.query;
+        state.search.editing = false;
+        return;
+      }
+      closeSearch();
+      return;
+    }
+    state.search.editing = false;
+    input.value = '';
+    syncSearchHeader();
+  }
+
+  /** 关闭搜索：清掉记下的词，回到当前站点的时间线和进搜索前的位置。 */
+  function closeSearch() {
+    state.search.query = '';
+    state.search.editing = false;
+    elements.search.input.value = '';
+    persistSearch('');
+    syncSearchHeader();
+    render();
+    window.scrollTo(0, scrollBeforeSearch);
+    scrollBeforeSearch = 0;
+  }
+
+  /** 打开页面时恢复上次没关的搜索。读不到（无痕 / 禁用站点数据）就当没有。 */
+  function restoreSearch() {
+    let query = '';
+    try {
+      query = String(localStorage.getItem(SEARCH_STORAGE_KEY) || '').trim();
+    } catch (e) {
+      return;
+    }
+    if (!query) return;
+    state.search.query = query;
+    elements.search.input.value = query;
+    syncSearchHeader();
+  }
+
+  /** 搜索词记在本浏览器（每台设备各记各的），刷新、锁屏回来还在。 */
+  function persistSearch(query) {
+    try {
+      if (query) localStorage.setItem(SEARCH_STORAGE_KEY, query);
+      else localStorage.removeItem(SEARCH_STORAGE_KEY);
+    } catch (e) {
+      // 无痕 / 禁用站点数据：这次照常能搜，只是刷新后不记得
+    }
+  }
+
+  /** 结果条与空状态文案跟着搜索态切换。 */
+  function renderSearchChrome(count) {
+    const searching = isSearchActive();
+    const { resultBar, resultText } = elements.search;
+    resultBar.classList.toggle('hidden', !searching);
+    if (searching) {
+      resultText.textContent = `搜索“${state.search.query}” · 共 ${count.toLocaleString()} 部`;
+      resultText.title = '搜索全部订阅：标题、简介、标签与题材，中英文均可；多个词用空格隔开，须全部命中';
+    }
+    const { title, desc, defaults } = elements.emptyText;
+    title.textContent = searching ? '没有找到匹配的条目' : defaults.title;
+    desc.textContent = searching
+      ? `订阅里没有同时包含「${DramaSearch.parseQuery(state.search.query).join('」「')}」的条目，换个词试试`
+      : defaults.desc;
   }
 
   function updateStats(visible) {

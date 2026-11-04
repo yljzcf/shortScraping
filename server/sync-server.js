@@ -660,6 +660,8 @@ const STATIC_ROUTES = {
   '/shared/translate-config.js': { file: path.join(SHARED_DIR, 'translate-config.js'), type: 'text/javascript; charset=utf-8' },
   // 中文类型标签体系（v1.8.12）：卡片中文模式的内容标签；漏了标签会退回英文
   '/shared/genre-taxonomy.js': { file: path.join(SHARED_DIR, 'genre-taxonomy.js'), type: 'text/javascript; charset=utf-8' },
+  // 搜索判据（v1.8.14 共享页搜索，与弹窗同一份）；漏了共享页一点搜索就报错
+  '/shared/drama-search.js': { file: path.join(SHARED_DIR, 'drama-search.js'), type: 'text/javascript; charset=utf-8' },
   // 线条图标（v1.8.0）：空状态占位与卡片按钮都从这里取
   '/shared/icons.js': { file: path.join(SHARED_DIR, 'icons.js'), type: 'text/javascript; charset=utf-8' }
 };
