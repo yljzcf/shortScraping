@@ -11,7 +11,8 @@ import './bootstrap.cjs';
 // 库不存在时不许 open——直接 open 会把它按版本 1 建出来且没有对象仓库，反而搞坏站点自己的鉴权。
 //
 // 覆盖：区块定位（?list= 归一化 / 缺省 / 找不到）、9 卡字段映射、「简介取最长 <p>」不被
-// 观看量抢走、id 守卫、hydrate 轮询、genres 五种失败面、路径闸门、订阅裸域形态。
+// 观看量抢走、id 守卫、hydrate 轮询、genres 五种失败面、卡片没印分类时不把播放按钮当分类（v1.8.15）、
+// 路径闸门、订阅裸域形态。
 // 用法：node tests/unit-shortical-home.mjs
 import fs from 'node:fs';
 import { el, documentFrom } from './dom-fixture.mjs';
@@ -40,7 +41,8 @@ const card = ({ id, title, slug, category = 'Romance', description = 'A fierce r
   el('div', { class: 'relative rounded-lg overflow-hidden' }, [
     el('button', { 'aria-label': `Play ${title}` }, [el('img', { alt: title, src: cover, loading: 'lazy' })]),
     el('div', { class: 'hidden absolute inset-x-0 bottom-0' }, [
-      el('div', { class: 'text-xs font-medium' }, [], category),
+      // category: null＝站点这张卡没印分类（真实存在，如 The Sheriff's Regret），整个 div 都没有
+      category === null ? null : el('div', { class: 'text-xs font-medium' }, [], category),
       el('p', { class: 'line-clamp-4' }, [], description),
       el('div', { class: 'flex items-center' }, [
         el('button', { 'aria-label': `Play ${title}` }, [], 'Play'),
@@ -250,6 +252,17 @@ async function runScenario({ href = `${HOME}?list=top_recommended`, subscription
     idbState.openCalls === 0, show(idbState));
   check('G2 取不到凭据 → 不调接口，genres 退回卡片上那一个',
     apiCalls.length === 0 && eq(saved[0]?.genres, ['Against All Odds']), show([apiCalls.length, saved[0]?.genres]));
+}
+{
+  // 卡片没印分类、接口也没返回它（2026-11-04 线上实况）：旧写法取「第一个短文本 div」，取到的是包着播放按钮的
+  // div，把「Play」存成了分类。分类只认不含子元素的 div（v1.8.15）
+  const noCategory = card({ id: '881', title: "The Sheriff's Regret", slug: 'more-one', category: null });
+  const { saved } = await runScenario({ sections: [section('Top Recommended', [...DEFAULT_CARDS, noCategory])] });
+  const sheriff = saved.find(d => d.itemId === 'sc881');
+  check('G1d 卡片没印分类、接口也没返回：genres 为空，不把播放按钮的「Play」当分类',
+    Boolean(sheriff) && (sheriff.genres || []).length === 0, show(sheriff?.genres));
+  check('G1e 同一轮里印了分类的卡照旧（接口没返回的 152 仍是卡片上的 Romance）',
+    eq(saved.find(d => d.itemId === 'sc152')?.genres, ['Romance']), show(saved.map(d => [d.itemId, d.genres])));
 }
 for (const [name, scenario] of [
   ['G3 接口 401', { apiImpl: async () => ({ ok: false, status: 401, json: async () => ({ error: 'Missing or invalid auth header' }) }) }],

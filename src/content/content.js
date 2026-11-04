@@ -2621,8 +2621,10 @@
       const img = card.querySelector('img');
       const paragraphs = Array.from(card.querySelectorAll('p')).map(p => (p.textContent || '').trim());
       const description = paragraphs.reduce((longest, t) => (t.length > longest.length ? t : longest), '');
-      // 卡片上只印一个分类（接口给的是全量，随后尽力覆盖）
+      // 卡片上只印一个分类（接口给的是全量，随后尽力覆盖）。分类是不含子元素的那个 div；有的卡没印分类，
+      // 不限叶子就会取到包着播放按钮的 div、把「Play」当成分类（v1.8.15 修，《The Sheriff's Regret》）
       const category = Array.from(card.querySelectorAll('div'))
+        .filter(d => d.children.length === 0)
         .map(d => (d.textContent || '').trim())
         .find(t => t && t.length < 40) || '';
 
