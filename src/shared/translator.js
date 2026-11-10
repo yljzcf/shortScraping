@@ -230,11 +230,9 @@
   function cleanText(text) {
     if (!text) return '';
     return text
-      .replace(/[\x00-\x1F\x7F]/g, '') // 移除控制字符
+      .replace(/[\x00-\x1F\x7F]/g, '') // 移除控制字符（换行、回车也在其中）
       .replace(/&#x[0-9A-Fa-f]+;/g, '') // 移除 HTML 实体
       .replace(/&#[0-9]+;/g, '')         // 移除数字 HTML 实体
-      .replace(/\r\n/g, '\n')            // 统一换行符
-      .replace(/\r/g, '\n')              // 统一换行符
       .trim();
   }
 

@@ -30,12 +30,11 @@ temp/
 .claude/settings.local.json
 .playwright-mcp/
 
-# Local config
-config/trans.json
-config/tag.json
-config/cron.json
-config/lark.json
-config/sync-origin.json
+# Local config: everything under config/ stays on this machine except the shared templates
+config/*.json
+!config/*.example.json
+.env
+.env.*
 # Atomic-write leftovers (sync-server writes <name>.tmp then renames); trans/lark ones hold plaintext keys
 config/*.tmp
 

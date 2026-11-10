@@ -431,7 +431,8 @@
   /**
    * 跑一轮同步：追加待写条目，再补「IMDB跳转播放」还空着的行，返回
    * { added, addedIds, filled, fillError, rowCount, missingColumns, appToken }。
-   * 追加失败直接抛（调用方记日志、留到下一轮）；已经成功写入的批次照常计入 addedIds。
+   * 追加失败直接抛（调用方记日志、留到下一轮）。抛出时前面已写成功的批次不会交给调用方，
+   * 也就没记进「已写入」；不会因此重复写：下一轮先读表，表里已有的 uid 由 selectPending 滤掉。
    * 补播放页失败不抛、不影响追加，原因放在 fillError（下一轮读表时它还空着，自然再补）。
    */
   async function syncOnce(ctx, { dramas = [], syncedIds = new Set(), contentTagsFor } = {}) {

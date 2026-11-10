@@ -1,7 +1,7 @@
 /**
  * 跨平台通用中文类型标签体系（生成文件，勿手改）：站点英文 genres → 中文标签。
  *
- * 由维护者本地的体系脚本按定稿体系生成（161 个中文标签、524 个英文原标签有归属）。
+ * 由维护者本地的体系脚本按定稿体系生成（161 个中文标签、526 个英文原标签有归属）。
  * 改归类要改体系再重新生成，直接改这里下次生成就被覆盖。
  *
  * - ORDER：中文标签按维度（受众 → 类型 → 题材设定 → 情节桥段 → 人设 → 基调）排好的顺序；
@@ -269,6 +269,7 @@
     "little cupids": ["萌宝"],
     "local protagonist": ["土著主角"],
     "looking-for-love": ["爱情"],
+    "lost and found": ["寻亲"],
     "lost child": ["寻亲"],
     "lost child reveal": ["寻亲"],
     "lostandfound": ["寻亲"],
@@ -303,6 +304,7 @@
     "military": ["战争"],
     "mind-bending": ["烧脑"],
     "miracle doctor": ["神医"],
+    "miracle encounter": ["金手指"],
     "misidentification": ["错认"],
     "mistaken identity": ["掉马", "错认"],
     "misunderstanding": ["误会"],
@@ -569,37 +571,38 @@
     "cailin peluso", "caleb pruett", "cameron porras", "cameron saffle", "cameron somers", "carolina rezende",
     "caroline rose", "carolyn samuelson", "carson polish", "carter sirianni", "casey schryer", "casie maghran",
     "catherine mazur", "cayla brady", "cayman cardiff", "celine planata", "chase mattson", "chris brooks",
-    "chris quartuccio", "christian howard", "christine gonzales", "christopher robert smith", "clark anthony", "claudia hawkins",
-    "daniel cropley", "daniela couso", "darren kendrick", "david schrock", "declan clifford", "dorothy mannine",
-    "elijah mahar", "ellen williams", "eloise gordon", "eloise lola gordon", "elyse mirto", "emily gateley",
-    "emma hullar", "emma kotos", "eric guilmette", "ethan harrington", "ethan kirschbaum", "evan adams",
-    "evan brown", "francesca rowe", "gabriel jayne", "gabrielle brown", "georgie dula", "grace fouracre",
-    "grant garcia", "grant lowell garcia", "greg duffy", "haley evans", "haley lohrli", "hannah lowery",
-    "harrison martin", "hettie lynne hurtes", "jackson tiller", "jacob tittl", "jake hobbs", "jared staub",
-    "jarred harper", "jenna gilmer", "jennifer gionfriddo", "jesse morales", "jilliane tremaine", "joaquin rodriguez",
-    "joe solana simon", "joey heyworth", "john swansiger", "jolene andersen", "jonah robinson", "jonah walker",
-    "josh welles", "joss gyorkos", "joze nicolini", "julia mason", "juliet chevelle", "kaitlin sanders",
-    "kaius harrison", "katherine gibson", "kelsey c lynn", "kelsey maskell", "kelsey susino", "kelton white",
-    "kerwin gonzalez", "kiki frags", "kiley pearson", "kimberly mcclain", "kirby ellwood", "kurt everett merrill",
-    "kylan mackenzie", "lauren edwards", "leif erik offerdahl", "lexi angel", "lindy jones", "lisa drogomir",
-    "liv kirby", "luke charles stafford", "luke dodge", "madeline dodier", "marc herrmann", "marc sylwestrzak",
-    "marco da silva", "marcus curtis", "maria barseghian", "mariah moss", "mario silva", "mark drolet",
-    "mark h. mcclafferty", "matt farren", "matteo corsaro", "maura lefevre", "maya jenson", "maye garner harris",
-    "meg bush", "meghan reed", "melody parra", "molly anderson", "monique parent", "morgan burkhardt",
-    "nadia wilemski", "natalie parpaiola", "natasha rimar", "nate flores", "neven tomic", "nicholas johnson",
+    "chris mortensen", "chris quartuccio", "christian howard", "christine gonzales", "christopher robert smith", "clark anthony",
+    "claudia hawkins", "daniel cropley", "daniela couso", "darren kendrick", "david schrock", "declan clifford",
+    "dorothy mannine", "elijah mahar", "ellen williams", "eloise gordon", "eloise lola gordon", "elyse mirto",
+    "emily gateley", "emma hullar", "emma kotos", "eric guilmette", "ethan harrington", "ethan kirschbaum",
+    "evan adams", "evan brown", "evan faunce", "faith falconer", "francesca rowe", "gabriel jayne",
+    "gabrielle brown", "georgie dula", "grace fouracre", "grant garcia", "grant lowell garcia", "greg duffy",
+    "haley evans", "haley lohrli", "hannah lowery", "harrison martin", "hettie lynne hurtes", "jackson tiller",
+    "jacob tittl", "jake hobbs", "jared staub", "jarred harper", "jenna gilmer", "jennifer gionfriddo",
+    "jesse morales", "jilliane tremaine", "joaquin rodriguez", "joe solana simon", "joey heyworth", "john swansiger",
+    "jolene andersen", "jonah robinson", "jonah walker", "josh welles", "joss gyorkos", "joze nicolini",
+    "julia mason", "juliet chevelle", "kaitlin sanders", "kaius harrison", "katherine gibson", "keagan dollarhide",
+    "kelsey c lynn", "kelsey maskell", "kelsey susino", "kelton white", "kerwin gonzalez", "kiki frags",
+    "kiley pearson", "kimberly mcclain", "kirby ellwood", "kurt everett merrill", "kylan mackenzie", "lauren edwards",
+    "leif erik offerdahl", "lexi angel", "lindy jones", "lisa drogomir", "liv kirby", "luke charles stafford",
+    "luke dodge", "madeline dodier", "makenna ginn", "marc herrmann", "marc sylwestrzak", "marco da silva",
+    "marcus curtis", "maria barseghian", "mariah moss", "mario silva", "mark drolet", "mark h. mcclafferty",
+    "matt farren", "matteo corsaro", "maura lefevre", "maya jenson", "maye garner harris", "meg bush",
+    "meghan reed", "melody parra", "molly anderson", "monique parent", "morgan burkhardt", "nadia wilemski",
+    "natalie jane cutting", "natalie parpaiola", "natasha rimar", "nate flores", "neven tomic", "nicholas johnson",
     "nick mauldin", "nick ritacco", "nicole mattox", "nikki leigh", "nilo benicio", "noah andre",
     "noah fearnley", "noam sigler", "osmara rojas", "patrick wade", "paul addison", "paul hughes",
     "payton morelli", "pearrie hammie", "piper jean jones", "preston fox", "rachel coopes", "rachel woznow",
     "rebecca stoughton", "rhett wellington", "rib hillis", "richard butch", "richard sharrah", "richard trotter",
-    "riley nottingham", "robyn stephenson", "rosa singerman", "ryan vincent", "sam myerson", "sam nejad",
-    "samantha drews", "samantha hernandez", "sarah jayne rothkopf", "sarah moliski", "savannah coffee", "scot cooper",
-    "scott travis", "selena akas", "seth edeen", "shane dorriz", "shay dinneen", "shekinah austria",
-    "skyla lynne", "sofia bragar", "sophie swiszcz", "sophie woodward", "spencer neumann", "steven briggs",
-    "sydney culbertson", "talia wynzel", "tate doppler", "taylor miller", "teri woo", "tiffany alvord",
-    "tim stein", "toby s. pruett", "tori heinlein", "travis owens", "trent james", "trevor teichmann",
-    "trinity johnston", "tristan rewald", "tyler courtad", "tyler scherer", "vera catherine price", "vera price",
-    "veronica del cerro", "volodymyr pielikh", "william stagg", "wyatt anderson", "xavier gutierrez", "yelisey kazakevich",
-    "zachary shadrin"
+    "riley nottingham", "robbie silverman", "robyn stephenson", "rosa singerman", "ryan vincent", "sam myerson",
+    "sam nejad", "samantha drews", "samantha hernandez", "sarah jayne rothkopf", "sarah moliski", "savannah coffee",
+    "scot cooper", "scott travis", "selena akas", "seth edeen", "shane dorriz", "shay dinneen",
+    "shekinah austria", "skyla lynne", "sofia bragar", "sophie swiszcz", "sophie woodward", "spencer neumann",
+    "steven briggs", "sydney culbertson", "talia wynzel", "tate doppler", "taylor miller", "teri woo",
+    "tiffany alvord", "tim stein", "toby s. pruett", "tori heinlein", "travis owens", "trent james",
+    "trevor teichmann", "trinity johnston", "tristan rewald", "tyler courtad", "tyler scherer", "vera catherine price",
+    "vera price", "veronica del cerro", "volodymyr pielikh", "william stagg", "wyatt anderson", "xavier gutierrez",
+    "yelisey kazakevich", "zachary shadrin"
   ]);
 
   const IGNORED = Object.freeze([
@@ -615,8 +618,8 @@
     "reality programming", "researcher", "restaurant", "romance subplot", "ruling class", "russia", "sales", "sanctuary",
     "scientist", "secret", "secret reveal", "short", "short story", "stadium", "stage", "step-siblings",
     "strategy", "street", "strong-willed", "studio", "suspense", "suspenseful", "talk shows", "teacher",
-    "thought-provoking", "transportation", "trending", "twins", "u.k.", "urban legend", "usa", "variety entertainment",
-    "variety tv", "vintage", "violent", "visually striking", "warehouse", "writer"
+    "thought-provoking", "transportation", "travel", "trending", "twins", "u.k.", "urban legend", "usa",
+    "variety entertainment", "variety tv", "vintage", "violent", "visually striking", "warehouse", "writer"
   ]);
 
   const SYNONYMS = Object.freeze({
@@ -661,7 +664,7 @@
     "出轨背叛": Object.freeze(["捉奸"]),
     "错认": Object.freeze(["认错人"]),
     "求生": Object.freeze(["生存"]),
-    "金手指": Object.freeze(["现代知识"]),
+    "金手指": Object.freeze(["现代知识", "奇遇"]),
     "霸总": Object.freeze(["总裁", "霸道总裁", "亿万富翁", "总裁文"]),
     "千金": Object.freeze(["名媛"]),
     "大女主": Object.freeze(["强女主", "独立女性"]),

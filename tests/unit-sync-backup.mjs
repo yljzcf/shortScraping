@@ -196,6 +196,19 @@ try {
   check('B11d 共享页仍是 4 条', (await getTimeline()).dramas.length === 4, '');
   check('B12 全程没有产生任何新的 .csv 备份（剩下的只是 B6 造的旧文件）',
     csvBackups().every(name => legacyCsvs.includes(name)), csvBackups().join(','));
+
+  // ---------- B13 备份自己也是原子写（v1.8.16）：先拷到 .tmp 再 rename ----------
+  // 事故形态：上次拷到一半进程被杀。旧写法直接拷到最终文件名，半截档占着当天的名字，当天就不再留档。
+  // 现在半截的只会是 .tmp：不算「当天已有」，下一次改写照常留档，并把残留覆盖掉
+  const tmpLeft = () => ls().filter(n => n.endsWith('.tmp'));
+  check('B13a 前面所有备份（每日档、drop 档）都没留下 .tmp', tmpLeft().length === 0, tmpLeft().join(','));
+  fs.rmSync(path.join(historyDir, `timeline-${today}.json`), { force: true });
+  fs.writeFileSync(path.join(historyDir, `timeline-${today}.json.tmp`), '{"dramas":[{"id":"half');
+  const b13 = await postSync(many(5));                          // 4 → 5，非骤降，只该生成每日档
+  check('B13b 残留的半截 .tmp 不算当天已备份：每日档照常生成，内容是改写前完整的 4 条',
+    b13.ok === true && dailyJsons().includes(`timeline-${today}.json`) && backupRows(`timeline-${today}.json`) === 4,
+    `${JSON.stringify(b13)} ${ls().join(',')}`);
+  check('B13c 残留的 .tmp 被这次备份覆盖并改名，目录里不剩 .tmp', tmpLeft().length === 0, tmpLeft().join(','));
 } finally {
   await server.stop();
 }

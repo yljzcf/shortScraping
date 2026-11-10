@@ -693,9 +693,21 @@
       await chrome.storage.local.set({ scheduleConfig, ...await configAheadPatch({ cron: false }) });
       renderScheduleForm();
       renderConfigSummary();
-      // 重载的配置同样要让 alarm 立即生效（镜像 reloadTranslateFromFile 多这一步）
-      await chrome.runtime.sendMessage({ action: 'updateAlarms' }).catch(() => {});
-      showStatus(`已从 config/cron.json 读取定时任务配置：${getScheduleText(scheduleConfig)}`, true);
+      // 重载的配置同样要让 alarm 立即生效（镜像 reloadTranslateFromFile 多这一步）。
+      // 重排失败要说出来（v1.8.16，写法同 saveScheduleConfig）：配置已落库，下次 SW 唤醒的 setupAlarms 会自愈
+      let alarmError = '';
+      try {
+        const response = await chrome.runtime.sendMessage({ action: 'updateAlarms' });
+        if (!response?.success) throw new Error(response?.error || '后台无响应');
+      } catch (e) {
+        alarmError = e.message;
+      }
+      const loaded = `已从 config/cron.json 读取定时任务配置：${getScheduleText(scheduleConfig)}`;
+      if (alarmError) {
+        showStatus(`${loaded}；定时任务即时重排失败：${alarmError}，扩展下次唤醒会自动生效`, false);
+      } else {
+        showStatus(loaded, true);
+      }
     } catch (e) {
       console.error('[ShortScraping] 读取定时任务配置失败:', e);
       showStatus(`读取定时任务配置失败：${e.message}`, false);

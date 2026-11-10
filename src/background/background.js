@@ -772,6 +772,9 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
       await performTranslate();
       await recheckPlatformPlayUrls();
     }
+  } catch (e) {
+    // 两个任务各自记了失败原因（lastScrapeFailure 等）；这里只是不让它变成未处理的 rejection
+    console.error(`[ShortScraping] ${alarm.name} 执行失败:`, e?.message || e);
   } finally {
     await rescheduleCronTask(alarm.name).catch(e =>
       console.error(`[ShortScraping] ${alarm.name} 续排失败:`, e?.message || e));
@@ -3946,7 +3949,8 @@ const DETAIL_HTML_PROXY_RULES = [
 
 // 代理请求期限，与内容脚本 fetchWithTimeout 同为 25 秒、**正文读完才算完**：内容脚本等代理回复
 // 不设期限，这里挂住＝那一页的抓取跟着挂住（审查 no-fetch-timeout-hangs-scrape-queue）。
-// 期限用 Promise.race 兜底，底层 fetch 即使不理会 abort 信号也按时回 success:false
+// 期限由 FetchUtil.fetchWithDeadline 管（v1.8.16 起不再自己写一套）：到点 abort 底层请求，
+// 底层 fetch 即使不理会 abort 信号也按时回 success:false
 const DETAIL_HTML_PROXY_TIMEOUT_MS = 25000;
 
 async function fetchDetailHtmlForContent(url) {
@@ -3954,25 +3958,12 @@ async function fetchDetailHtmlForContent(url) {
   if (!rule) {
     return { success: false, error: 'URL 不在代理白名单内' };
   }
-  const controller = new AbortController();
-  let timer = null;
-  const expired = new Promise((_, reject) => {
-    timer = setTimeout(() => {
-      controller.abort();
-      reject(new Error(`请求超时（${DETAIL_HTML_PROXY_TIMEOUT_MS / 1000} 秒内未读完响应）`));
-    }, DETAIL_HTML_PROXY_TIMEOUT_MS);
-  });
-  const request = (async () => {
-    const response = await fetch(url, { headers: rule.headers, signal: controller.signal });
+  try {
+    const response = await FetchUtil.fetchWithDeadline(url, { headers: rule.headers }, { timeoutMs: DETAIL_HTML_PROXY_TIMEOUT_MS });
     if (!response.ok) return { success: false, error: `HTTP ${response.status}` };
     return { success: true, html: await response.text() };
-  })();
-  try {
-    return await Promise.race([request, expired]);
   } catch (e) {
     return { success: false, error: e.message };
-  } finally {
-    clearTimeout(timer);
   }
 }
 

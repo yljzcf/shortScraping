@@ -276,6 +276,25 @@ for (const { key, configKey, save, label } of [
       storageWrites.length === 0 && store[CONFIG_AHEAD_KEY][key] === true && lastStatus().ok === false && lastStatus().text.includes(file),
       JSON.stringify({ storageWrites, status: lastStatus() }));
   }
+
+  // S4i 重载 cron 后的闹钟重排失败要说出来（v1.8.16）：原先 .catch(() => {}) 吞掉、照样提示成功
+  const realSendMessage = chrome.runtime.sendMessage;
+  try {
+    for (const [label, stub] of [
+      ['后台回 success:false', async () => ({ success: false, error: 'ALARM-BROKEN' })],
+      ['后台无响应（消息通道报错）', async () => { throw new Error('ALARM-BROKEN'); }]
+    ]) {
+      reset({ ahead: allAhead, files });
+      chrome.runtime.sendMessage = stub;
+      await reloadScheduleFromFile();
+      check(`S4i 单项重载 cron：${label} → 配置照常落库，但提示重排失败、不报成功`,
+        Boolean(configWrite('scheduleConfig')) && lastStatus().ok === false
+          && lastStatus().text.includes('重排失败') && lastStatus().text.includes('ALARM-BROKEN'),
+        JSON.stringify({ storageWrites, status: lastStatus() }));
+    }
+  } finally {
+    chrome.runtime.sendMessage = realSendMessage;
+  }
 }
 
 // ---------- S5：回收站按钮随内容显隐 ----------

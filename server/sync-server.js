@@ -10,8 +10,8 @@
  *   （默认只认 IP 与 localhost，见 ALLOWED_HOSTS）。测试可用环境变量 SHORTSCRAPING_PORT 覆盖端口
  *   （扩展只连 31919，非默认端口启动时会打印告警）。
  *
- * 安全边界：写入接口（POST /sync、POST /config/*、POST /shutdown、POST /restart）仅接受
- * 本机回环地址调用，局域网设备只能访问只读页面与只读数据接口；trans.json（含 API Key）与
+ * 安全边界：所有 POST 接口（/sync、/known-items、/config/*、/lark/bitable/test、/shutdown、/restart）
+ * 仅接受本机回环地址调用（入口处统一拦，不逐个接口判断），局域网设备只能访问只读页面与只读数据接口；trans.json（含 API Key）与
  * lark.json（webhook 地址即写权限凭据）均无任何读取接口。
  */
 
@@ -151,7 +151,8 @@ function ensureDb() {
 }
 
 // 原子落盘单一真源：先写同目录 .tmp 再 rename，进程中断不会留下半截文件。
-// CSV、局域网快照与四个配置文件共用，改写入策略（重试、fsync、临时名）只改这里。
+// CSV、局域网快照、四个配置文件、sync-origin.json、known-items.json、lark-bitable.json 共用，
+// 改写入策略（重试、fsync、临时名）只改这里。db/history/ 的备份是整文件拷贝，走 copyTimelineSnapshot 同一套 .tmp→rename。
 // options.mode 只给带明文密钥的配置用（见 SECRET_FILE_MODE），其余文件沿用 umask 默认权限
 function writeFileAtomic(filePath, content, options = {}) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -259,11 +260,16 @@ function stampParts(date = new Date()) {
 }
 
 // 源文件是原子写落定的完整文件，copyFileSync 拿到的必然是一致快照；还没有 timeline.json（新装的第一次推送）
-// 时跳过不报错。返回留下的备份路径（没有就是空数组）
+// 时跳过不报错。返回留下的备份路径（没有就是空数组）。
+// 备份自己也先拷到 .tmp 再 rename（v1.8.16）：直接拷到最终文件名的话，拷到一半进程被杀会留下半截档，
+// 而每日档是「当天已有就不再留」，那一天就只剩这份坏的。残留的 .tmp 不匹配轮转正则，下次同名备份时被覆盖
 function copyTimelineSnapshot(baseName) {
   if (!fs.existsSync(TIMELINE_JSON_PATH)) return [];
   const target = path.join(HISTORY_DIR, `${baseName}.json`);
-  fs.copyFileSync(TIMELINE_JSON_PATH, target);
+  const tmpPath = `${target}.tmp`;
+  fs.copyFileSync(TIMELINE_JSON_PATH, tmpPath);
+  if (process.platform === 'win32') renameWithRetryWin32(tmpPath, target);
+  else fs.renameSync(tmpPath, target);
   return [target];
 }
 
