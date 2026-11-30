@@ -234,7 +234,7 @@ check('T6 contentScriptMatches 按站点顺序：路径限定项（IMDB/Steam �
   deepEq(SiteRegistry.contentScriptMatches(), [
     '*://*.imdb.com/search/title*', '*://*.imdb.com/find*',
     '*://*.netflix.com/tudum/top10*', '*://tv.apple.com/us/collection/most-popular-now/*',
-    '*://higgsfield.ai/community/originals*',
+    '*://higgsfield.ai/community/originals*', '*://higgsfield.ai/*/community/originals*',
     '*://store.steampowered.com/category/*', '*://store.steampowered.com/tags/*', '*://*.my-drama.com/*',
     '*://*.reelshort.com/*', '*://*.dramashorts.io/*', '*://*.netshort.com/*', '*://*.flickreels.net/*',
     '*://*.goodshort.com/*', '*://*.shortical.com/*', '*://*.shorttv.live/*',
@@ -300,6 +300,10 @@ for (const [url, expected] of [
   ['https://higgsfield.ai/community/projects', false],
   ['https://higgsfield.ai/original-series/mork/episode-1', false],
   ['https://www.higgsfield.ai/community/originals?list=first_look', false],
+  // v1.8.18：中文浏览器被站点 307 到 /zh/ 语言前缀页，照样注入
+  ['https://higgsfield.ai/zh/community/originals', true],
+  ['https://higgsfield.ai/pt-BR/community/originals?list=first_look', true],
+  ['https://higgsfield.ai/zh/community/projects', false],
   // 匹配器自身语义：查询串参与路径匹配、裸域命中 *.、scheme 只认 http(s)
   ['https://www.flickreels.net/?list=hot_picks', true],
   ['https://imdb.com/search/title/', true],

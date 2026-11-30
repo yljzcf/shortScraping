@@ -348,6 +348,32 @@ check('G3 全程不读 DOM、不走后台代理',
     show(outcomes.filter(([, got, expected, calls]) => got !== expected || (!expected && calls !== 0))));
 }
 
+// ---------- L 语言前缀跳转（v1.8.18）：中文浏览器被 307 到 /zh/community/originals ----------
+{
+  const strip = run => run.saved.map(d => ({ id: d.id, itemId: d.itemId, url: d.url, title: d.title, sourceListUrl: d.sourceListUrl }));
+  const zh = await runScenario({ href: 'https://higgsfield.ai/zh/community/originals', subscriptions: [{ urlPattern: PAGE, tags: TAGS }] });
+  const plain = await runScenario({ href: PAGE, subscriptions: [{ urlPattern: PAGE, tags: TAGS }] });
+  check('L1 /zh/ 页按原订阅入库：id、播放页、sourceListUrl 与无前缀时逐条相同',
+    zh.saved.length > 0 && eq(strip(zh), strip(plain)) && zh.saved.every(d => d.sourceListUrl === PAGE),
+    show({ zh: strip(zh), plain: strip(plain) }));
+  check('L2 /zh/ 页的应答仍是「在订阅里」', zh.response?.subscribed === true, show(zh.response));
+
+  const outcomes = [];
+  for (const [href, sub, expected] of [
+    ['https://higgsfield.ai/pt-BR/community/originals?list=first_look', FIRST, true],
+    ['https://higgsfield.ai/ja/community/originals/', PAGE, true],
+    ['https://higgsfield.ai/zh/community/projects', PAGE, false],
+    ['https://higgsfield.ai/foo/bar/community/originals', PAGE, false],
+    ['https://higgsfield.ai/community/zh/originals', PAGE, false]
+  ]) {
+    const { saved, fetchCalls } = await runScenario({ href, subscriptions: [{ urlPattern: sub, tags: TAGS }] });
+    outcomes.push([href, saved.length > 0 && saved.every(d => d.sourceListUrl === sub), expected, fetchCalls.length]);
+  }
+  check('L3 只剥订阅页路径上的单段语言前缀，别的路径照旧不抓、不发请求',
+    outcomes.every(([, got, expected, calls]) => got === expected && (expected || calls === 0)),
+    show(outcomes.filter(([, got, expected, calls]) => got !== expected || (!expected && calls !== 0))));
+}
+
 console.log = origLog; console.warn = origWarn; console.error = origError;
 console.log(results.map(r => `${r.pass ? 'PASS' : 'FAIL'}  ${r.name}${r.pass ? '' : `   [${r.detail}]`}`).join('\n'));
 const failed = results.filter(r => !r.pass).length;

@@ -122,7 +122,7 @@
 
     const site = detectSite(window.location.hostname);
     const adapter = site ? ADAPTERS[site] : null;
-    if (adapter && adapter.matches(window.location.href)) {
+    if (adapter && adapter.matches(canonicalPageUrl(window.location.href))) {
       addScrapeButton();
     }
   }
@@ -135,7 +135,7 @@
   async function collectListIds() {
     const site = detectSite(window.location.hostname);
     const adapter = site ? ADAPTERS[site] : null;
-    if (!adapter || !adapter.matches(window.location.href)) return { success: true, ids: [], listCount: 0 };
+    if (!adapter || !adapter.matches(canonicalPageUrl(window.location.href))) return { success: true, ids: [], listCount: 0 };
     const listItems = await adapter.getListItems();
     const ids = [];
     for (const item of listItems) {
@@ -155,6 +155,26 @@
    */
   function detectSite(hostname) {
     return SiteRegistry.siteOfHostname(hostname);
+  }
+
+  /**
+   * 订阅判定与适配器认页用的「规范页址」（v1.8.18）。Higgsfield 2026-11 起有多语言版：浏览器语言是中文时站点
+   * 记 hf_locale=zh cookie，服务端把 /community/originals 307 到 /zh/community/originals（语言前缀形如 zh、
+   * pt-BR，照抄站点前端的判定式）。列表接口不分语言、卡片地址也不带前缀，所以这里只把订阅页路径上的语言前缀
+   * 剥掉：订阅仍写 /community/originals、卡片的 sourceListUrl 与 id 都不变。不去改 hf_locale——那是用户自己用
+   * Higgsfield 时的界面语言。其余站点原样返回。
+   */
+  function canonicalPageUrl(href) {
+    try {
+      const u = new URL(href);
+      if (u.hostname !== 'higgsfield.ai') return href;
+      const stripped = u.pathname.replace(/^\/[a-z]{2}(?:-[a-z0-9]{2,4})?(?=\/community\/originals\/?$)/i, '');
+      if (stripped === u.pathname) return href;
+      u.pathname = stripped;
+      return u.href;
+    } catch (e) {
+      return href;
+    }
   }
 
   /**
@@ -1191,7 +1211,7 @@
 
     const { urlTags, known } = await requestScrapeContext();
 
-    const currentUrl = window.location.href;
+    const currentUrl = canonicalPageUrl(window.location.href);
     const subscription = findSubscriptionForUrl(currentUrl, urlTags);
     if (!subscription) {
       console.log('[ShortScraping] 当前页面不在用户订阅配置中，跳过保存');

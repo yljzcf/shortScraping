@@ -50,8 +50,10 @@
     { site: 'appletv', name: 'AppleTV', host: 'tv.apple.com', match: 'exact', path: '/us/collection/most-popular-now/*', accent: '#D4D4D8', larkHeader: 'grey' },
     // Higgsfield（v1.7.2）：整站是用户可能天天在用的 AI 生成工具，只注入订阅页 /community/originals
     // （理由同上面的 manifest-overbroad-injection）；末尾的 * 连查询串一起匹配，?list=<板块> 照样命中。
-    // exact：www 会 301 到裸域，订阅页只在裸域上
-    { site: 'higgsfield', name: 'Higgsfield', host: 'higgsfield.ai', match: 'exact', path: '/community/originals*', accent: '#D1FE17', larkHeader: 'green' },
+    // exact：www 会 301 到裸域，订阅页只在裸域上。
+    // 第二项（v1.8.18）：站点 2026-11 起有多语言版，浏览器语言是中文时记 hf_locale=zh cookie，服务端把订阅页
+    // 307 到 /zh/community/originals；内容脚本照样要注入，由 content.js 的 canonicalPageUrl 剥掉语言前缀再判订阅
+    { site: 'higgsfield', name: 'Higgsfield', host: 'higgsfield.ai', match: 'exact', path: ['/community/originals*', '/*/community/originals*'], accent: '#D1FE17', larkHeader: 'green' },
     { site: 'steam', name: 'Steam', host: 'store.steampowered.com', match: 'exact', path: ['/category/*', '/tags/*'], accent: '#66C0F4', larkHeader: 'wathet' },
     { site: 'mydrama', name: 'MyDrama', host: 'my-drama.com', match: 'suffix', accent: '#6678FF', larkHeader: 'indigo' },
     { site: 'reelshort', name: 'ReelShort', host: 'reelshort.com', match: 'suffix', accent: '#FC2849', larkHeader: 'red' },
